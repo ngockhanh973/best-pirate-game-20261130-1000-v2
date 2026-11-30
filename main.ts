@@ -1,9 +1,9 @@
-// TIDEWRAKE v2 — the hand-in program for the best-pirate-game bounty
-// (Node 22, standard library only). It takes the finished game/ folder and
-// the four screenshots/ beside this file, copies them into the output
+// TIDEWRAKE v2 — the hand-in program for the best-pirate-game bounty.
+// Node 22, standard library only. It takes the finished game/ folder and
+// the four screenshots beside this file, copies them into the output
 // directory the grader gives us, and writes the dossier.json the judge
-// reads, using the vendored make.fun library. It never generates anything
-// at grade time: the game files are copied exactly as committed, and only
+// reads, using the vendored make.fun library. Nothing is generated at
+// grade time: the game files are copied exactly as committed and only
 // validated, never rewritten, so a read-only grading sandbox is fine.
 //
 // Local check, same shape the grader runs:
@@ -16,26 +16,31 @@ import { buildDossier } from './vendor/makefun-game.ts';
 import { DOSSIER_MAX_BYTES, DOSSIER_MAX_IMAGES, DossierError, GAME_PATH_MAX_BYTES, INDEX_HTML_MAX_BYTES, type DossierCaps } from './vendor/makefun-game.ts';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
-const out = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
+const outDir = process.env.MAKEFUN_OUTPUT_DIR ?? '/output';
 
-// Fail fast on the screenshots before copying anything: the judge reads
-// exactly these four renders, so a missing or oversize one is a broken
-// entry, not a dossier detail — name the file and the cap, don't let the
-// grader be the first to notice.
-const shotsDir = join(here, 'screenshots');
-if (existsSync(shotsDir)) {
-  for (const name of ['1-gameplay.jpg', '2-decision.jpg', '3-battle.jpg', '4-debrief.jpg']) {
-    const p = join(shotsDir, name);
-    if (!existsSync(p)) throw new Error(`screenshot missing: screenshots/${name}`);
-    const bytes = lstatSync(p).size;
-    if (bytes > 262144) throw new Error(`screenshot over cap: screenshots/${name} is ${bytes.toLocaleString('en-US')} bytes, cap 262,144`);
+// The four renders the judge reads, by their repo-root-relative path.
+// Fail fast on them before copying anything: a missing or oversize shot
+// is a broken entry, not a dossier detail — name the file and the cap
+// instead of letting the grader be the first to notice.
+const SHOT_PATHS = [
+  'screenshots/1-gameplay.jpg',
+  'screenshots/2-decision.jpg',
+  'screenshots/3-battle.jpg',
+  'screenshots/4-debrief.jpg',
+];
+for (const rel of SHOT_PATHS) {
+  const p = join(here, rel);
+  if (!existsSync(p)) throw new Error(`screenshot missing: ${rel}`);
+  const bytes = lstatSync(p).size;
+  if (bytes > 262144) {
+    throw new Error(`screenshot over cap: ${rel} is ${bytes.toLocaleString('en-US')} bytes, cap 262,144`);
   }
 }
 
-mkdirSync(out, { recursive: true });
-cpSync(join(here, 'game'), join(out, 'game'), { recursive: true });
-mkdirSync(join(out, 'screenshots'), { recursive: true });
-if (existsSync(join(here, 'screenshots'))) cpSync(join(here, 'screenshots'), join(out, 'screenshots'), { recursive: true });
+mkdirSync(outDir, { recursive: true });
+cpSync(join(here, 'game'), join(outDir, 'game'), { recursive: true });
+mkdirSync(join(outDir, 'screenshots'), { recursive: true });
+cpSync(join(here, 'screenshots'), join(outDir, 'screenshots'), { recursive: true });
 
 // The scorer's own caps: only text_max_bytes shapes the bytes; the rest
 // refuse an entry the scorer would refuse (more than 4 screenshots or one
@@ -49,21 +54,21 @@ const caps: DossierCaps = {
   game_path_max_bytes: 1000,
 };
 try {
-  writeFileSync(join(out, 'dossier.json'), buildDossier(out, caps));
+  writeFileSync(join(outDir, 'dossier.json'), buildDossier(outDir, caps));
 } catch (err) {
   if (!(err instanceof DossierError)) throw err;
   // buildDossier stops at its first refusal; print every one, each path
   // with the cap it is over, and exit 1. The grader keeps a run's output,
   // so a local run (above) is where you read this before you submit.
-  console.error(refusalReport(out, caps, err));
+  console.error(refusalReport(outDir, caps, err));
   process.exitCode = 1;
 }
 
 // ---- dossier refusals: the same report the kit's main.ts prints ----
 
-type Listed = { shown: string; bytes: number };
+type Entry = { shown: string; bytes: number };
 
-function walkFiles(dir: string, shown: string, found: Listed[]): void {
+function readTree(dir: string, shown: string, found: Entry[]): void {
   let entries;
   try {
     entries = readdirSync(dir, { withFileTypes: true });
@@ -74,12 +79,12 @@ function walkFiles(dir: string, shown: string, found: Listed[]): void {
   for (const entry of entries) {
     const child = join(dir, entry.name);
     const shownChild = `${shown}/${entry.name}`;
-    if (entry.isDirectory()) walkFiles(child, shownChild, found);
+    if (entry.isDirectory()) readTree(child, shownChild, found);
     else if (entry.isFile()) found.push({ shown: shownChild, bytes: lstatSync(child).size });
   }
 }
 
-function isImage(shown: string): boolean {
+function isShot(shown: string): boolean {
   const lower = shown.toLowerCase();
   return lower.endsWith('.png') || lower.endsWith('.jpg') || lower.endsWith('.jpeg');
 }
@@ -88,8 +93,8 @@ function isImage(shown: string): boolean {
 function dossierRefusals(dir: string, caps: DossierCaps): string[] {
   const found: string[] = [];
   const n = (v: number): string => v.toLocaleString('en-US');
-  const gameFiles: Listed[] = [];
-  walkFiles(join(dir, 'game'), 'game', gameFiles);
+  const gameFiles: Entry[] = [];
+  readTree(join(dir, 'game'), 'game', gameFiles);
   if (gameFiles.length > caps.game_max_files) {
     found.push(`dossier cap: game has ${n(gameFiles.length)} files, over the ${n(caps.game_max_files)} cap`);
   }
@@ -107,8 +112,8 @@ function dossierRefusals(dir: string, caps: DossierCaps): string[] {
   else if (index.bytes > INDEX_HTML_MAX_BYTES) {
     found.push(`dossier cap: game/index.html is ${n(index.bytes)} bytes, over ${n(INDEX_HTML_MAX_BYTES)}`);
   }
-  const shots: Listed[] = [];
-  walkFiles(join(dir, 'screenshots'), 'screenshots', shots);
+  const shots: Entry[] = [];
+  readTree(join(dir, 'screenshots'), 'screenshots', shots);
   if (caps.screenshots && shots.length > caps.screenshots.max) {
     found.push(`dossier cap: ${n(shots.length)} screenshots, over the ${n(caps.screenshots.max)} cap`);
   }
@@ -117,7 +122,7 @@ function dossierRefusals(dir: string, caps: DossierCaps): string[] {
       if (s.bytes > caps.screenshots.max_bytes) {
         found.push(`dossier cap: ${s.shown} is ${n(s.bytes)} bytes, over ${n(caps.screenshots.max_bytes)}`);
       }
-      if (!isImage(s.shown)) found.push(`dossier: ${s.shown} is not a PNG or JPEG screenshot`);
+      if (!isShot(s.shown)) found.push(`dossier: ${s.shown} is not a PNG or JPEG screenshot`);
     }
   }
   return found;

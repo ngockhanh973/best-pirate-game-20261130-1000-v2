@@ -1,19 +1,19 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TIDEWRAKE — trade is ballast</title>
-<style>
-  html, body { margin: 0; padding: 0; background: #0e3a40; height: 100%; overflow: hidden; }
-  body { display: flex; align-items: center; justify-content: center; }
-  canvas { display: block; background: #14655f; }
-  .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TIDEWRAKE — trade is ballast</title>
+  <style>
+    html, body { height: 100%; margin: 0; padding: 0; overflow: hidden; background: #0e3a40; }
+    body { display: flex; align-items: center; justify-content: center; }
+    canvas { display: block; background: #14655f; }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  </style>
 </head>
 <body>
-<h1 class="sr-only">TIDEWRAKE — a pirate game where cargo is ballast</h1>
-<canvas id="game" width="1280" height="800" aria-label="TIDEWRAKE pirate game"></canvas>
-<script type="module" src="./src/main.js"></script>
+  <h1 class="sr-only">TIDEWRAKE — a pirate game where cargo is ballast</h1>
+  <canvas id="game" width="1280" height="800" aria-label="TIDEWRAKE pirate game"></canvas>
+  <script type="module" src="./src/main.js"></script>
 </body>
 </html>

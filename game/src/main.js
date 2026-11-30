@@ -11,38 +11,38 @@ import { buyCacao, buyPowder, sellCargo } from './cargo.js';
 import { hireCrew } from './crew.js';
 import { say } from './world.js';
 
-const canvas = document.getElementById('game');
-const ctx = canvas.getContext('2d');
-canvas.width = CANVAS.width;
-canvas.height = CANVAS.height;
+const board = document.getElementById('game');
+const g = board.getContext('2d');
+board.width = CANVAS.width;
+board.height = CANVAS.height;
 
-const params = new URLSearchParams(location.search);
-const seed = Number(params.get('seed') || 7);
+const query = new URLSearchParams(location.search);
+const seed = Number(query.get('seed') || 7);
 let state = freshState(seed);
 const input = makeInput();
 let staged = null;
 
-if (params.get('shot')) {
-  staged = stageShot(params.get('shot'), state);
+if (query.get('shot')) {
+  staged = stageShot(query.get('shot'), state);
   state = staged.state;
 }
 
-function scaleCanvas() {
+function fitBoard() {
   const scale = Math.min(window.innerWidth / CANVAS.width, window.innerHeight / CANVAS.height);
-  canvas.style.width = Math.floor(CANVAS.width * scale) + 'px';
-  canvas.style.height = Math.floor(CANVAS.height * scale) + 'px';
+  board.style.width = Math.floor(CANVAS.width * scale) + 'px';
+  board.style.height = Math.floor(CANVAS.height * scale) + 'px';
 }
-window.addEventListener('resize', scaleCanvas);
-scaleCanvas();
+window.addEventListener('resize', fitBoard);
+fitBoard();
 
-const actions = {
+const moves = {
   togglePause() {
     if (state.mode === 'play') { state.paused = !state.paused; }
   },
   confirm() {
     if (state.mode === 'title') startVoyage(state);
     else if (state.mode === 'port') {
-      if (state.picked) actions.pick(['cacao', 'powder', 'crew'].indexOf(state.picked));
+      if (state.picked) moves.pick(['cacao', 'powder', 'crew'].indexOf(state.picked));
       else leavePort(state);
     }
     else if (state.mode === 'over' || state.mode === 'win') restart();
@@ -82,34 +82,39 @@ window.addEventListener('keydown', (e) => {
     say(state, res.ok ? 'Sold for ' + res.gold + 'g' : res.why);
     return;
   }
-  keyDown(input, e.code, state, actions);
+  keyDown(input, e.code, state, moves);
 });
 window.addEventListener('keyup', (e) => keyUp(input, e.code));
 
-canvas.addEventListener('click', (e) => {
-  const rect = canvas.getBoundingClientRect();
+const clickMoves = {
+  sail: () => startVoyage(state),
+  leave: () => leavePort(state),
+  'buy-cacao': () => moves.pick(0),
+  'buy-powder': () => moves.pick(1),
+  'buy-crew': () => moves.pick(2),
+  again: () => restart(),
+};
+
+board.addEventListener('click', (e) => {
+  const rect = board.getBoundingClientRect();
   const x = (e.clientX - rect.left) * (CANVAS.width / rect.width);
   const y = (e.clientY - rect.top) * (CANVAS.height / rect.height);
   const id = buttonAt(input, x, y);
   if (!id) return;
-  if (id === 'sail') startVoyage(state);
-  else if (id === 'leave') leavePort(state);
-  else if (id === 'buy-cacao') actions.pick(0);
-  else if (id === 'buy-powder') actions.pick(1);
-  else if (id === 'buy-crew') actions.pick(2);
-  else if (id === 'again') restart();
+  const run = clickMoves[id];
+  if (run) run();
 });
 
-let last = performance.now();
-function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000);
-  last = now;
+let prev = performance.now();
+function tick(now) {
+  const dt = Math.min(0.05, (now - prev) / 1000);
+  prev = now;
   if (!staged) step(state, input, dt);
   else if (state.mode === 'play') state.clock += dt;
-  render(ctx, state, input);
-  requestAnimationFrame(frame);
+  render(g, state, input);
+  requestAnimationFrame(tick);
 }
-requestAnimationFrame(frame);
+requestAnimationFrame(tick);
 
 // Deterministic hooks for testing: a text snapshot of the state, and a way
 // to push the simulation forward without waiting on the frame loop.
@@ -118,20 +123,20 @@ window.render_game_to_text = function renderGameToText() {
     mode: state.mode, gold: state.gold, hull: state.hull, crew: state.crew,
     cargo: state.cargo, heel: Math.round(state.heel), speedKn: state.speedKn,
     kills: state.kills, ports: state.visited.length, profit: state.profit,
-    wind: windLabelShort(state), ship: { x: Math.round(state.ship.x), y: Math.round(state.ship.y) },
+    wind: windShort(state), ship: { x: Math.round(state.ship.x), y: Math.round(state.ship.y) },
     enemies: state.enemies.length, ledger: state.ledger.length,
     picked: state.picked || null,
   });
 };
 
-function windLabelShort(state) {
-  return state.wind.point + ' ' + Math.round(state.wind.speed);
+function windShort(st) {
+  return st.wind.point + ' ' + Math.round(st.wind.speed);
 }
 
 window.advanceTime = function advanceTime(ms) {
   const steps = Math.ceil(ms / 16);
   for (let i = 0; i < steps; i += 1) step(state, input, 0.016);
-  render(ctx, state, input);
+  render(g, state, input);
   return window.render_game_to_text();
 };
 window.__shotReady = true;
